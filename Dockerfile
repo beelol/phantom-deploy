@@ -14,4 +14,5 @@ COPY --from=build --chown=65532:65532 /state /var/lib/phantom-deploy
 COPY --from=build /out/phantom-deploy /phantom-deploy
 USER 65532:65532
 EXPOSE 8080
+HEALTHCHECK --interval=20s --timeout=3s --start-period=4s --retries=3 CMD ["/phantom-deploy", "healthcheck"]
 ENTRYPOINT ["/phantom-deploy"]

@@ -15,6 +15,7 @@ func TestReceiptIdentity(t *testing.T) {
 	name := receiptName(&r)
 	r.Target.Commit = strings.Repeat("f", 40)
 	r.KeyID = "rotated"
+	r.Candidate.VersionID = strings.ToUpper(r.Candidate.VersionID)
 	if receiptName(&r) != name {
 		t.Fatal("configuration changes must preserve a submission's receipt")
 	}

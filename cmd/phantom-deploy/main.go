@@ -14,6 +14,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		if !healthy() {
+			os.Exit(1)
+		}
+		return
+	}
+
 	listeners, err := relay.Load(os.Getenv("PHANTOM_APPS_B64"))
 	if err != nil {
 		log.Fatal(err)
@@ -54,4 +61,18 @@ func serve(handler http.Handler) error {
 		defer cancel()
 		return server.Shutdown(drain)
 	}
+}
+
+// The minimal runtime image has no shell or HTTP client.
+func healthy() bool {
+	client := http.Client{
+		Timeout:       2 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Get("http://127.0.0.1:8080/healthz")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }

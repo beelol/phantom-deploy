@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -14,7 +15,7 @@ import (
 // A resubmission with a different Apple build gets a separate receipt.
 func receiptName(r *Release) string {
 	c := r.Candidate
-	hash := sha256.Sum256([]byte(c.AppID + "\x00" + c.VersionID + "\x00" + c.BuildID))
+	hash := sha256.Sum256([]byte(c.AppID + "\x00" + strings.ToLower(c.VersionID) + "\x00" + c.BuildID))
 	return hex.EncodeToString(hash[:]) + ".receipt"
 }
 
