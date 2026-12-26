@@ -21,6 +21,7 @@ type Target struct {
 	Token   string `json:"token"`
 	UUID    string `json:"uuid"`
 	Commit  string `json:"commit"`
+	route   *Route
 }
 
 var (
@@ -30,16 +31,11 @@ var (
 
 // Validate requires an HTTPS origin, a single resource and a full Git commit.
 func (t Target) Validate() error {
-	u, err := url.Parse(t.BaseURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
-		strings.ContainsAny(t.BaseURL, "?#") || strings.HasSuffix(u.Host, ":") ||
-		(u.EscapedPath() != "" && u.EscapedPath() != "/") {
-		return errors.New("coolify: expected an HTTPS origin")
+	if _, err := parseOrigin(t.BaseURL); err != nil {
+		return err
 	}
-	if u.Port() != "" {
-		if port, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || port == 0 {
-			return errors.New("coolify: invalid port")
-		}
+	if t.route != nil && t.route.origin != strings.TrimSuffix(t.BaseURL, "/") {
+		return errors.New("coolify: private route origin mismatch")
 	}
 	if !idPattern.MatchString(t.UUID) || !shaPattern.MatchString(t.Commit) || t.Commit == strings.Repeat("0", 40) {
 		return errors.New("coolify: invalid application or commit")
@@ -50,9 +46,31 @@ func (t Target) Validate() error {
 	return nil
 }
 
+func parseOrigin(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		strings.ContainsAny(raw, "?#") || strings.HasSuffix(u.Host, ":") ||
+		(u.EscapedPath() != "" && u.EscapedPath() != "/") {
+		return nil, errors.New("coolify: expected an HTTPS origin")
+	}
+	if u.Port() != "" {
+		if port, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || port == 0 {
+			return nil, errors.New("coolify: invalid port")
+		}
+	}
+	return u, nil
+}
+
+func (t Target) transport() http.RoundTripper {
+	if t.route != nil {
+		return t.route.transport
+	}
+	return http.DefaultTransport
+}
+
 // VerifyPin checks that the application can only build the intended source.
 func (t Target) VerifyPin(ctx context.Context) error {
-	return t.verifyPin(ctx, http.DefaultTransport)
+	return t.verifyPin(ctx, t.transport())
 }
 
 func (t Target) verifyPin(ctx context.Context, transport http.RoundTripper) error {
@@ -84,7 +102,7 @@ func (t Target) verifyPin(ctx context.Context, transport http.RoundTripper) erro
 // so the operator must keep the target configuration frozen through deployment.
 // An error after sending the POST requires reconciliation before any retry.
 func (t Target) Deploy(ctx context.Context) error {
-	return t.deploy(ctx, http.DefaultTransport)
+	return t.deploy(ctx, t.transport())
 }
 
 func (t Target) deploy(ctx context.Context, transport http.RoundTripper) error {

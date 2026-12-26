@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/beelol/phantom-deploy/internal/coolify"
 	"github.com/beelol/phantom-deploy/internal/relay"
 )
 
@@ -21,14 +23,22 @@ func main() {
 		return
 	}
 
-	listeners, err := relay.Load(os.Getenv("PHANTOM_APPS_B64"))
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	dir := os.Getenv("PHANTOM_STATE_DIR")
 	if dir == "" {
 		dir = "/var/lib/phantom-deploy"
+	}
+	if len(os.Args) > 1 && os.Args[1] == "verify-pin" {
+		if len(os.Args) != 2 || coolify.VerifyPrivatePin(context.Background(), dir, os.Stdin) != nil {
+			fmt.Fprintln(os.Stderr, "pin verification failed")
+			os.Exit(1)
+		}
+		fmt.Println("pin verified")
+		return
+	}
+
+	listeners, err := relay.Load(os.Getenv("PHANTOM_APPS_B64"))
+	if err != nil {
+		log.Fatal(err)
 	}
 	handler, err := relay.New(listeners, dir)
 	if err != nil {

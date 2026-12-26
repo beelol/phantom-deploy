@@ -77,3 +77,27 @@ func validRelease(r *Release) bool {
 func (r *Release) credentials() appstoreconnect.Credentials {
 	return appstoreconnect.Credentials{IssuerID: r.IssuerID, KeyID: r.KeyID, PrivateKey: r.PrivateKey}
 }
+
+// A delivery-only installation has no Coolify network dependency.
+func routeListeners(listeners map[string]Listener, dir string) (map[string]Listener, error) {
+	var route *coolify.Route
+	bound := make(map[string]Listener, len(listeners))
+	for alias, l := range listeners {
+		if l.Release != nil {
+			if route == nil {
+				var err error
+				route, err = coolify.LoadRoute(dir)
+				if err != nil || route == nil {
+					return listeners, err
+				}
+			}
+			release := *l.Release
+			if err := route.Bind(&release.Target); err != nil {
+				return nil, err
+			}
+			l.Release = &release
+		}
+		bound[alias] = l
+	}
+	return bound, nil
+}

@@ -27,6 +27,10 @@ func New(listeners map[string]Listener, dir string) (http.Handler, error) {
 	if err := checkDirectory(dir); err != nil {
 		return nil, errors.New("receipt directory unavailable")
 	}
+	listeners, err := routeListeners(listeners, dir)
+	if err != nil {
+		return nil, err
+	}
 	s := server{listeners, dir, appstoreconnect.Confirm, coolify.Target.VerifyPin, coolify.Target.Deploy}
 	return s.routes(), nil
 }

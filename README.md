@@ -37,6 +37,19 @@ For local development, run `go test ./...`, then `mkdir -p state` and `PHANTOM_S
 | `release.private_key_base64` | Standard base64 of the complete team API key PEM |
 | `release.coolify` | Object with `base_url` (HTTPS origin), `token`, `uuid` (job ID) and `commit` (40 lowercase hex digits) |
 
+## Private Coolify routing
+
+To reach a private reverse proxy, put a regular file named `coolify-route.json` in the persistent state directory. Set permissions to `0644` or stricter and allow the service to read it. Supply exactly two strings.
+
+| Field | Value |
+| --- | --- |
+| `origin` | The exact HTTPS origin in each armed listener's `release.coolify.base_url`, including any explicit port |
+| `ipv4` | The proxy's private IPv4 address in an RFC 1918 range |
+
+Restart after changing the file. Coolify keeps its HTTP Host, TLS hostname, CA checks and port. The private connection bypasses environment proxies and public DNS and never follows redirects. An invalid file or mismatched origin blocks startup with armed listeners. Without the file, the server uses normal networking. Apple requests and delivery-only listeners are unaffected.
+
+To check the pin without deploying, run `/phantom-deploy verify-pin` with the same state directory. Pipe one JSON object containing only `base_url`, `token`, `uuid` and `commit` from a secret store to standard input. The command requires the route file and sends only an application GET. It prints `pin verified` on success or `pin verification failed` and exits nonzero on failure. It never starts the server or writes receipts.
+
 ## Recovery
 
 Only `PENDING_DEVELOPER_RELEASE` can trigger the job. Coolify accepts a resource UUID and reads its configuration separately. Keep the pin frozen and have the job check its release manifest before changing anything.

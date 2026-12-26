@@ -56,6 +56,39 @@ func signed(body string) string {
 	return "hmacsha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
+func TestPrivateRouteOnlyBindsMatchingReleases(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "coolify-route.json")
+	listeners := harness(t, dir).listeners
+	original := listeners["sample-app"].Release.Target
+	save := func(origin string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(`{"origin":"`+origin+`","ipv4":"10.0.0.1"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(original.BaseURL)
+	bound, err := routeListeners(listeners, dir)
+	if err != nil || bound["sample-app"].Release.Target == original || listeners["sample-app"].Release.Target != original {
+		t.Fatal("expected a bound target on a private copy")
+	}
+	save(original.BaseURL + ":8443")
+	if _, err := New(listeners, dir); err == nil {
+		t.Fatal("accepted a mismatched Coolify port")
+	}
+	save("invalid")
+	if _, err := New(listeners, dir); err == nil {
+		t.Fatal("invalid route must not permit a public fallback")
+	}
+	l := listeners["sample-app"]
+	l.Release = nil
+	listeners[l.Alias] = l
+	h, err := New(listeners, dir)
+	if err != nil || send(h, endpoint, ping, signed(ping)) != http.StatusNoContent {
+		t.Fatal("delivery-only listener should not require a private route")
+	}
+}
+
 func TestReceiverBoundaries(t *testing.T) {
 	s := harness(t, t.TempDir())
 	s.confirm = func(context.Context, appstoreconnect.Credentials, appstoreconnect.Candidate) (bool, error) {
