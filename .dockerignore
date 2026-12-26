@@ -1,0 +1,9 @@
+*
+!go.mod
+!appstoreconnect/
+!internal/
+!cmd/
+**/*.p8
+**/*.key
+**/*.pem
+**/.env*

@@ -1,0 +1,9 @@
+.env*
+*.p8
+*.pem
+*.key
+*.receipt
+/state/
+/phantom-deploy
+/coverage.*
+.DS_Store

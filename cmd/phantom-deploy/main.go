@@ -1,0 +1,57 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/beelol/phantom-deploy/internal/relay"
+)
+
+func main() {
+	listeners, err := relay.Load(os.Getenv("PHANTOM_APPS_B64"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dir := os.Getenv("PHANTOM_STATE_DIR")
+	if dir == "" {
+		dir = "/var/lib/phantom-deploy"
+	}
+	handler, err := relay.New(listeners, dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("starting with %d listeners", len(listeners))
+	if err := serve(handler); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func serve(handler http.Handler) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	server := http.Server{
+		Addr: ":8080", Handler: handler, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second,
+		WriteTimeout: 40 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		drain, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+		defer cancel()
+		return server.Shutdown(drain)
+	}
+}
